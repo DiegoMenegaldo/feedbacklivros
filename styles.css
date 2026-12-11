@@ -117,6 +117,76 @@ a {
   margin-inline: auto;
 }
 
+.home__challenge-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 1.1rem;
+  padding: 0.45rem 1rem;
+  color: var(--accent);
+  background: rgba(255, 250, 243, 0.72);
+  border: 1px dashed #cdb9a3;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.home__challenge {
+  max-width: 30rem;
+  min-height: 3.2rem;
+  margin: 1.35rem auto 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.home__challenge.is-swapping {
+  animation: challenge-pop 0.35s ease;
+}
+
+.home__toast {
+  position: fixed;
+  top: max(1.25rem, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 90;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.85rem 1.35rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  font-size: 0.95rem;
+  font-weight: 650;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -0.75rem);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.home__toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@keyframes challenge-pop {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -168,6 +238,12 @@ a {
 .btn--ghost.is-dodging {
   background: var(--surface);
   box-shadow: 0 18px 38px -22px rgba(72, 48, 34, 0.55);
+}
+
+.btn--ghost.is-won {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 /* -----------------------------

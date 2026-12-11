@@ -14,10 +14,18 @@
       <h3 class="home__title" style="font-size: 25px;">Site interativo sobre minha percepção dos livros da Gab Dinna</h1>
       <h1 class="home__title">Vamos começar?</h1>
 
+      <p class="home__challenge-badge">Desafio você a clicar no “Não”</p>
+
       <div class="actions">
-        <a class="btn btn--primary" href="livros.html" data-keep-clear>Sim</a>
+        <a class="btn btn--primary" href="livros.html" data-keep-clear data-sim>Sim</a>
         <button class="btn btn--ghost" type="button" data-dodge>Não</button>
       </div>
+
+      <p class="home__challenge" data-challenge-message aria-live="polite">
+        Desafio: se conseguir clicar no “Não”, tô te devendo um açaí.
+      </p>
+
+      <p class="home__toast" data-toast role="status" aria-live="polite"></p>
 
       <section class="home__note" aria-labelledby="bilhete-title">
         <figure class="home__note-figure">
@@ -48,8 +56,96 @@
     <script>
       (() => {
       const dodgeButton = document.querySelector("[data-dodge]");
+      const simButton = document.querySelector("[data-sim]");
+      const challengeMessage = document.querySelector(
+        "[data-challenge-message]",
+      );
+      const toast = document.querySelector("[data-toast]");
+
+      const openingMessages = [
+        "Opa, passou perto! O açaí ainda é meu.",
+        "Quase! Mas esse botão é liso...",
+        "Insistente você, hein? Vai ter que clicar no “Sim” mesmo.",
+        "Tô vendo que você quer muito esse açaí, mas o botão não colabora.",
+      ];
+      const persistenceMessages = [
+        "Desiste, ele não vai deixar! Clica no “Sim” vai 😅",
+        "O botão “Não” acabou de pedir demissão. Só sobrou o “Sim”.",
+        "“Não”? Nunca nem vi. Tenta o “Sim” que a conversa rende.",
+        "Ele já decorou seus movimentos. Açaí: 1, você: 0.",
+        "O açaí tá mais longe que esse botão. Clica no “Sim” e vamos comemorar.",
+      ];
+      let challengeAttempt = 0;
+      let toastTimer;
+
+      const showToast = (text, duration = 2400) => {
+        if (!toast) return;
+
+        toast.textContent = text;
+        toast.classList.add("is-visible");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => {
+          toast.classList.remove("is-visible");
+        }, duration);
+      };
+
+      const rotateChallengeMessage = () => {
+        if (!challengeMessage) return;
+
+        challengeAttempt += 1;
+
+        const message =
+          challengeAttempt <= openingMessages.length
+            ? openingMessages[challengeAttempt - 1]
+            : persistenceMessages[
+                (challengeAttempt - openingMessages.length - 1) %
+                  persistenceMessages.length
+              ];
+
+        challengeMessage.textContent = message;
+        challengeMessage.classList.remove("is-swapping");
+        // Reinicia a animação a cada nova tentativa.
+        void challengeMessage.offsetWidth;
+        challengeMessage.classList.add("is-swapping");
+      };
+
+      if (simButton) {
+        simButton.addEventListener("click", (event) => {
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          ) {
+            return;
+          }
+
+          event.preventDefault();
+          showToast("Açaí salvo! Não estou devendo, ufa. 😅");
+          window.setTimeout(() => {
+            window.location.href = simButton.href;
+          }, 1200);
+        });
+      }
 
       if (dodgeButton) {
+        let hasWon = false;
+
+        const winChallenge = () => {
+          hasWon = true;
+          dodgeButton.classList.remove("is-dodging");
+          dodgeButton.classList.add("is-won");
+          dodgeButton.style.cssText = "";
+
+          if (challengeMessage) {
+            challengeMessage.textContent =
+              "Inacreditável! Você clicou no “Não”. O açaí é por minha conta! 🍨";
+            challengeMessage.classList.remove("is-swapping");
+          }
+
+          showToast("Você venceu o desafio! O açaí é por minha conta. 🍨", 5000);
+        };
+
         const EDGE_PADDING = 16;
         const SAFE_GAP = 24;
         const MIN_JUMP = 100;
@@ -103,6 +199,8 @@
         };
 
         const dodge = (event, { preventDefault = true } = {}) => {
+          if (hasWon) return;
+
           const pointer = getPointer(event);
           const now = performance.now();
           const isDuplicate =
@@ -229,20 +327,27 @@
           dodgeButton.style.bottom = "auto";
           dodgeButton.style.margin = "0";
           dodgeButton.style.zIndex = "50";
+
+          rotateChallengeMessage();
         };
 
         // pointerenter: mouse chegando. pointerdown/touchstart: toque no celular.
-        // click: rede de segurança para teclado e cliques inesperados.
-        const dodgeEvents = [
-          "pointerenter",
-          "pointerdown",
-          "touchstart",
-          "click",
-        ];
+        // click: tratado separadamente para premiar quem conseguir acertar.
+        const dodgeEvents = ["pointerenter", "pointerdown", "touchstart"];
 
         for (const eventName of dodgeEvents) {
           dodgeButton.addEventListener(eventName, dodge, { passive: false });
         }
+
+        dodgeButton.addEventListener("click", (event) => {
+          // Clique por teclado/tecnologia assistiva vence o desafio.
+          if (event.detail === 0) {
+            winChallenge();
+            return;
+          }
+
+          dodge(event);
+        });
 
         // Rede de segurança extra: se o pointerenter não disparar por algum
         // motivo, o pointermove ainda percebe o mouse em cima do botão.
