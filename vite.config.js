@@ -5,6 +5,7 @@ const page = (fileName) => fileURLToPath(new URL(fileName, import.meta.url))
 
 // Site estático com várias páginas HTML.
 export default defineConfig({
+  base: 'gabdinna',
   appType: 'mpa',
   build: {
     rollupOptions: {
