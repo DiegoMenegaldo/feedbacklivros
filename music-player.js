@@ -2,9 +2,9 @@
   if (window.__loveBitesPlayerInit) return;
   window.__loveBitesPlayerInit = true;
 
-  const VIDEO_ID = "W4XiSFyYRE8"; // Def Leppard - Love Bites (oficial)
   const STORAGE_KEY = "love-bites-player";
   const SAVE_INTERVAL_MS = 1000;
+  const TRACK_SRC = "love-bites.mp3";
 
   const loadState = () => {
     try {
@@ -42,13 +42,7 @@
       </span>
     `;
 
-    const frame = document.createElement("div");
-    frame.className = "music-player__frame";
-    frame.setAttribute("aria-hidden", "true");
-    frame.innerHTML = '<div id="love-bites-player"></div>';
-
     document.body.appendChild(toggle);
-    document.body.appendChild(frame);
     return toggle;
   };
 
@@ -56,8 +50,15 @@
   const icon = () => document.getElementById("music-player-icon");
   const label = () => document.getElementById("music-player-label");
 
-  let player = null;
-  let playerReady = false;
+  const resolveTrackUrl = () => {
+    // Resolve relativo à página atual (funciona no dev e no build com base /feedbacklivros/).
+    return new URL(TRACK_SRC, window.location.href).toString();
+  };
+
+  const audio = new Audio(resolveTrackUrl());
+  audio.preload = "auto";
+  audio.loop = false;
+
   let wantsToPlay = false;
   let startedByInteraction = false;
   let resumeApplied = false;
@@ -78,10 +79,7 @@
   };
 
   const getCurrentTime = () => {
-    if (playerReady && player && typeof player.getCurrentTime === "function") {
-      return Number(player.getCurrentTime()) || 0;
-    }
-    return 0;
+    return Number(audio.currentTime) || 0;
   };
 
   const persist = () => {
@@ -92,11 +90,13 @@
     });
   };
 
-  const play = () => {
+  const play = async () => {
     wantsToPlay = true;
     saveState({ playing: true, updatedAt: Date.now(), time: getCurrentTime() });
-    if (playerReady && player && typeof player.playVideo === "function") {
-      player.playVideo();
+    try {
+      await audio.play();
+    } catch {
+      // Autoplay pode ser bloqueado sem gesto do usuário.
     }
   };
 
@@ -104,9 +104,8 @@
     wantsToPlay = false;
     persist();
     saveState({ playing: false });
-    if (playerReady && player && typeof player.pauseVideo === "function") {
-      player.pauseVideo();
-    }
+    audio.pause();
+    setUi(false);
   };
 
   const markInteractionStarted = () => {
@@ -119,29 +118,33 @@
 
   toggle.addEventListener("click", () => {
     markInteractionStarted();
-    if (toggle.classList.contains("is-playing") || wantsToPlay) {
+    if (!audio.paused || wantsToPlay) {
       pause();
     } else {
       play();
     }
   });
 
-  const loadYouTubeApi = () => {
-    if (window.YT && window.YT.Player) {
-      if (typeof window.onYouTubeIframeAPIReady === "function") {
-        window.onYouTubeIframeAPIReady();
-      }
-      return;
-    }
-    if (document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) return;
-    const tag = document.createElement("script");
-    tag.src = "https://www.youtube.com/iframe_api";
-    tag.async = true;
-    document.head.appendChild(tag);
-  };
+  audio.addEventListener("playing", () => {
+    wantsToPlay = true;
+    setUi(true);
+    persist();
+  });
 
-  const applyResume = () => {
-    if (resumeApplied || !playerReady || !player) return;
+  audio.addEventListener("pause", () => {
+    if (audio.ended) return;
+    setUi(false);
+    persist();
+  });
+
+  audio.addEventListener("ended", () => {
+    wantsToPlay = false;
+    setUi(false);
+    saveState({ playing: false, time: 0, updatedAt: Date.now() });
+  });
+
+  const applyResume = async () => {
+    if (resumeApplied) return;
     const state = loadState();
     if (!state || !state.playing) return;
     resumeApplied = true;
@@ -156,57 +159,13 @@
 
     wantsToPlay = true;
     try {
-      if (time > 1 && typeof player.seekTo === "function") {
-        player.seekTo(time, true);
+      if (time > 1 && Number.isFinite(time)) {
+        audio.currentTime = time;
       }
     } catch {
       // Ignora falha de seek; ainda tentamos tocar.
     }
-    play();
-  };
-
-  const previousReady = window.onYouTubeIframeAPIReady;
-  window.onYouTubeIframeAPIReady = () => {
-    if (typeof previousReady === "function") previousReady();
-    if (player || !(window.YT && window.YT.Player)) return;
-
-    player = new window.YT.Player("love-bites-player", {
-      videoId: VIDEO_ID,
-      width: 1,
-      height: 1,
-      playerVars: {
-        autoplay: 0,
-        controls: 0,
-        disablekb: 1,
-        fs: 0,
-        modestbranding: 1,
-        rel: 0,
-        playsinline: 1,
-      },
-      events: {
-        onReady: () => {
-          playerReady = true;
-          applyResume();
-          if (wantsToPlay) play();
-        },
-        onStateChange: (event) => {
-          const playing = event.data === window.YT.PlayerState.PLAYING;
-          setUi(playing);
-          if (playing) {
-            wantsToPlay = true;
-            persist();
-          }
-          if (event.data === window.YT.PlayerState.PAUSED) {
-            persist();
-          }
-          if (event.data === window.YT.PlayerState.ENDED) {
-            wantsToPlay = false;
-            setUi(false);
-            saveState({ playing: false, time: 0, updatedAt: Date.now() });
-          }
-        },
-      },
-    });
+    await play();
   };
 
   // Navegadores bloqueiam áudio automático sem interação. Ao abrir o site,
@@ -220,7 +179,7 @@
     markInteractionStarted();
     if (state && state.playing) {
       wantsToPlay = true;
-      play();
+      applyResume();
     } else if (!state) {
       // Primeira visita: tenta iniciar no primeiro gesto.
       play();
@@ -233,7 +192,7 @@
 
   // Salva posição periodicamente para continuar ao trocar de página.
   window.setInterval(() => {
-    if (wantsToPlay || toggle.classList.contains("is-playing")) persist();
+    if (wantsToPlay || !audio.paused) persist();
   }, SAVE_INTERVAL_MS);
   window.addEventListener("pagehide", persist);
   window.addEventListener("beforeunload", persist);
@@ -251,12 +210,9 @@
     const scripts = Array.from(container.querySelectorAll("script"));
     for (const oldScript of scripts) {
       const src = oldScript.getAttribute("src") || "";
-      if (src.includes("music-player.js") || src.includes("youtube.com/iframe_api")) {
-        continue;
-      }
+      if (src.includes("music-player.js")) continue;
       const type = (oldScript.getAttribute("type") || "").trim();
       if (type && type !== "text/javascript" && type !== "module") continue;
-      // Evita reexecutar scripts que criam o player.
       if (!src && oldScript.textContent.includes("__loveBitesPlayerInit")) continue;
 
       const fresh = document.createElement("script");
@@ -274,24 +230,29 @@
     const html = await response.text();
     const doc = new DOMParser().parseFromString(html, "text/html");
 
-    // Preserva o player atual sem removê-lo do DOM (remover iframe pararia o áudio).
+    // Preserva o player atual sem removê-lo do DOM.
     const playerEl = document.getElementById("music-player");
-    const frameEl = document.querySelector(".music-player__frame");
 
     document.title = doc.title;
     document.body.className = doc.body.className;
 
     // Remove apenas o conteúdo da página, mantendo o player anexado.
     Array.from(document.body.childNodes).forEach((node) => {
-      if (node === playerEl || node === frameEl) return;
+      if (node === playerEl) return;
+      // Remove também frame antigo do YouTube, se existir.
+      if (node.nodeType === 1 && node.classList && node.classList.contains("music-player__frame")) return;
       node.remove();
     });
 
     // Insere o novo conteúdo antes do player.
     const temp = document.createElement("div");
     temp.innerHTML = doc.body.innerHTML;
-    const refNode = playerEl || frameEl || null;
+    const refNode = playerEl || null;
     Array.from(temp.childNodes).forEach((node) => {
+      // Não reinsere frame antigo do YouTube.
+      if (node.nodeType === 1 && node.classList && node.classList.contains("music-player__frame")) return;
+      // Não duplica o botão do player.
+      if (node.nodeType === 1 && node.id === "music-player") return;
       document.body.insertBefore(node, refNode);
     });
 
@@ -337,5 +298,6 @@
     window.history.replaceState({ url: window.location.href }, "", window.location.href);
   }
 
-  loadYouTubeApi();
+  // Retoma música ao carregar (em reload direto, o play pode exigir gesto).
+  applyResume();
 })();
