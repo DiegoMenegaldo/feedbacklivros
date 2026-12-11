@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5efe6" />
+    <meta name="description" content="Leituras e comentários de Gab Dinna." />
+    <title>Gab Dinna — Vamos começar?</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="page page--home">
+    <main class="home">
+      <h3 class="home__title" style="font-size: 25px;">Site interativo sobre minha percepção dos livros da Gab Dinna</h1>
+      <h1 class="home__title">Vamos começar?</h1>
+
+      <div class="actions">
+        <a class="btn btn--primary" href="livros.html" data-keep-clear>Sim</a>
+        <button class="btn btn--ghost" type="button" data-dodge>Não</button>
+      </div>
+
+      <section class="home__note" aria-labelledby="bilhete-title">
+        <figure class="home__note-figure">
+          <img
+            src="src/assets/Bilhete.jpeg"
+            alt="Bilhete escrito pela autora quando enviou os livros"
+          />
+          <figcaption>
+            O recado que você me escreveu ao enviar os livros.
+          </figcaption>
+        </figure>
+
+        <div class="home__note-text">
+          <h2 id="bilhete-title">Um bilhete especial</h2>
+          <p>
+            Este é o bilhete que veio junto com os livros e representa o
+            carinho com que eles foram enviados.
+          </p>
+          <p class="home__highlight">
+            <mark>
+              Eu não esqueci de que foi o meu pedido que virou vídeo.
+            </mark>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const dodgeButton = document.querySelector("[data-dodge]");
+
+      if (dodgeButton) {
+        const EDGE_PADDING = 16;
+        const SAFE_GAP = 24;
+        const MIN_JUMP = 100;
+        const MAX_JUMP = 240;
+        const POINTER_MARGIN = 24;
+        const avoidNodes = Array.from(
+          document.querySelectorAll("[data-keep-clear]"),
+        );
+        let lastDodge = { x: NaN, y: NaN, time: 0 };
+
+        const clamp = (value, min, max) =>
+          Math.min(Math.max(value, min), max);
+
+        const randomBetween = (min, max) => {
+          const lower = Math.min(min, max);
+          const upper = Math.max(min, max);
+          return lower + Math.random() * (upper - lower);
+        };
+
+        const overlaps = (left, top, width, height, rects) =>
+          rects.some(
+            (rect) =>
+              left < rect.right + SAFE_GAP &&
+              left + width > rect.left - SAFE_GAP &&
+              top < rect.bottom + SAFE_GAP &&
+              top + height > rect.top - SAFE_GAP,
+          );
+
+        const getViewport = () => ({
+          width: window.innerWidth,
+          height: Math.min(
+            window.innerHeight,
+            window.visualViewport?.height ?? window.innerHeight,
+          ),
+        });
+
+        const getPointer = (event) => {
+          const touch = event?.touches?.[0] ?? event?.changedTouches?.[0];
+          const x = Number.isFinite(event?.clientX)
+            ? event.clientX
+            : touch?.clientX;
+          const y = Number.isFinite(event?.clientY)
+            ? event.clientY
+            : touch?.clientY;
+
+          return {
+            x,
+            y,
+            exists: Number.isFinite(x) && Number.isFinite(y),
+          };
+        };
+
+        const dodge = (event, { preventDefault = true } = {}) => {
+          const pointer = getPointer(event);
+          const now = performance.now();
+          const isDuplicate =
+            pointer.exists &&
+            Math.round(pointer.x) === lastDodge.x &&
+            Math.round(pointer.y) === lastDodge.y &&
+            now - lastDodge.time < 250;
+
+          if (event) {
+            if (preventDefault && event.cancelable) event.preventDefault();
+            event.stopPropagation();
+          }
+
+          // No celular, pointerenter/pointerdown/touchstart chegam juntos
+          // com o mesmo toque. Move só uma vez por toque.
+          if (isDuplicate) return;
+
+          lastDodge = {
+            x: Math.round(pointer.x),
+            y: Math.round(pointer.y),
+            time: now,
+          };
+
+          const current = dodgeButton.getBoundingClientRect();
+          const viewport = getViewport();
+          const width = Math.min(
+            current.width,
+            viewport.width - EDGE_PADDING * 2,
+          );
+          const height = Math.min(
+            current.height,
+            viewport.height - EDGE_PADDING * 2,
+          );
+          const maxLeft = Math.max(
+            EDGE_PADDING,
+            viewport.width - width - EDGE_PADDING,
+          );
+          const maxTop = Math.max(
+            EDGE_PADDING,
+            viewport.height - height - EDGE_PADDING,
+          );
+
+          const minPointerGap =
+            Math.hypot(width, height) / 2 + POINTER_MARGIN;
+          const keepClear = avoidNodes.map((node) =>
+            node.getBoundingClientRect(),
+          );
+
+          const originLeft = clamp(current.left, EDGE_PADDING, maxLeft);
+          const originTop = clamp(current.top, EDGE_PADDING, maxTop);
+          const originCenterX = originLeft + width / 2;
+          const originCenterY = originTop + height / 2;
+
+          let left = originLeft;
+          let top = originTop;
+          let safePosition = null;
+
+          // Salta uma distância curta em volta da posição atual, sempre
+          // dentro da tela e longe do botão "Sim".
+          for (let attempt = 0; attempt < 80; attempt += 1) {
+            const angle = Math.random() * Math.PI * 2;
+            const jump = randomBetween(MIN_JUMP, MAX_JUMP);
+
+            const candidateLeft = clamp(
+              originCenterX + Math.cos(angle) * jump - width / 2,
+              EDGE_PADDING,
+              maxLeft,
+            );
+            const candidateTop = clamp(
+              originCenterY + Math.sin(angle) * jump - height / 2,
+              EDGE_PADDING,
+              maxTop,
+            );
+
+            const moved = Math.hypot(
+              candidateLeft - originLeft,
+              candidateTop - originTop,
+            );
+
+            if (moved < MIN_JUMP * 0.55) continue;
+            if (
+              overlaps(
+                candidateLeft,
+                candidateTop,
+                width,
+                height,
+                keepClear,
+              )
+            ) {
+              continue;
+            }
+
+            safePosition ??= { left: candidateLeft, top: candidateTop };
+
+            if (pointer.exists) {
+              const centerX = candidateLeft + width / 2;
+              const centerY = candidateTop + height / 2;
+              const pointerDistance = Math.hypot(
+                centerX - pointer.x,
+                centerY - pointer.y,
+              );
+
+              if (pointerDistance < minPointerGap) continue;
+            }
+
+            left = candidateLeft;
+            top = candidateTop;
+            safePosition = null;
+            break;
+          }
+
+          if (safePosition) {
+            left = safePosition.left;
+            top = safePosition.top;
+          }
+
+          dodgeButton.classList.add("is-dodging");
+          dodgeButton.style.position = "fixed";
+          dodgeButton.style.width = `${width}px`;
+          dodgeButton.style.height = `${height}px`;
+          dodgeButton.style.left = `${left}px`;
+          dodgeButton.style.top = `${top}px`;
+          dodgeButton.style.right = "auto";
+          dodgeButton.style.bottom = "auto";
+          dodgeButton.style.margin = "0";
+          dodgeButton.style.zIndex = "50";
+        };
+
+        // pointerenter: mouse chegando. pointerdown/touchstart: toque no celular.
+        // click: rede de segurança para teclado e cliques inesperados.
+        const dodgeEvents = [
+          "pointerenter",
+          "pointerdown",
+          "touchstart",
+          "click",
+        ];
+
+        for (const eventName of dodgeEvents) {
+          dodgeButton.addEventListener(eventName, dodge, { passive: false });
+        }
+
+        // Rede de segurança extra: se o pointerenter não disparar por algum
+        // motivo, o pointermove ainda percebe o mouse em cima do botão.
+        document.addEventListener(
+          "pointermove",
+          (event) => {
+            if (event.pointerType === "touch") return;
+
+            const rect = dodgeButton.getBoundingClientRect();
+            const margin = 4;
+            const isOver =
+              event.clientX >= rect.left - margin &&
+              event.clientX <= rect.right + margin &&
+              event.clientY >= rect.top - margin &&
+              event.clientY <= rect.bottom + margin;
+
+            if (isOver) dodge(event, { preventDefault: false });
+          },
+          { passive: true },
+        );
+
+        window.addEventListener("resize", () => {
+          if (dodgeButton.style.position !== "fixed") return;
+
+          const rect = dodgeButton.getBoundingClientRect();
+          const viewport = getViewport();
+          const maxLeft = Math.max(
+            EDGE_PADDING,
+            viewport.width - rect.width - EDGE_PADDING,
+          );
+          const maxTop = Math.max(
+            EDGE_PADDING,
+            viewport.height - rect.height - EDGE_PADDING,
+          );
+
+          const left = clamp(rect.left, EDGE_PADDING, maxLeft);
+          const top = clamp(rect.top, EDGE_PADDING, maxTop);
+
+          dodgeButton.style.left = `${left}px`;
+          dodgeButton.style.top = `${top}px`;
+        });
+      }
+    </script>
+  </body>
+</html>
