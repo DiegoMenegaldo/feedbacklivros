@@ -274,17 +274,26 @@
     const html = await response.text();
     const doc = new DOMParser().parseFromString(html, "text/html");
 
-    // Preserva o player atual.
+    // Preserva o player atual sem removê-lo do DOM (remover iframe pararia o áudio).
     const playerEl = document.getElementById("music-player");
     const frameEl = document.querySelector(".music-player__frame");
 
     document.title = doc.title;
     document.body.className = doc.body.className;
-    document.body.innerHTML = doc.body.innerHTML;
 
-    // Recoloca o player (o iframe continua o mesmo elemento).
-    if (frameEl) document.body.appendChild(frameEl);
-    if (playerEl) document.body.appendChild(playerEl);
+    // Remove apenas o conteúdo da página, mantendo o player anexado.
+    Array.from(document.body.childNodes).forEach((node) => {
+      if (node === playerEl || node === frameEl) return;
+      node.remove();
+    });
+
+    // Insere o novo conteúdo antes do player.
+    const temp = document.createElement("div");
+    temp.innerHTML = doc.body.innerHTML;
+    const refNode = playerEl || frameEl || null;
+    Array.from(temp.childNodes).forEach((node) => {
+      document.body.insertBefore(node, refNode);
+    });
 
     // Garante que o script do player esteja presente (idempotente).
     if (!document.querySelector('script[src$="music-player.js"]')) {
